@@ -1,0 +1,350 @@
+version: 2
+
+models:
+  - name: stg_paymos__invoices
+    description: >
+      Deduplicated, typed, and normalized Paymos invoices staged from the raw Paymos
+      Merchant API table. Preserves 18-decimal precision, normalizes network aliases to
+      Paymos canonical rail codes, classifies USDT/USDC/USD1/DAI as 'stablecoin', XAUT
+      as 'gold_backed' (never stablecoin), and the exact 45 Paymos fiat currencies as
+      'fiat', and separates order currency from crypto settlement currency/amount for
+      fiat-priced invoices settled in crypto.
+    columns:
+      - name: invoice_id
+        description: Unique Paymos invoice identifier (deduplicated to latest state including paid_late_at).
+        tests:
+          - unique
+          - not_null
+      - name: project_id
+        description: Paymos project identifier owning the invoice.
+        tests:
+          - not_null
+      - name: external_order_id
+        description: Merchant-supplied idempotent order identifier.
+      - name: client_id
+        description: Optional merchant customer reference.
+      - name: status
+        description: Normalized canonical Paymos invoice status (maps legacy 'overpaid' to 'paid_over').
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - awaiting_client
+                - awaiting_payment
+                - confirming
+                - underpaid_waiting
+                - paid
+                - paid_over
+                - underpaid
+                - expired
+                - cancelled
+      - name: is_final
+        description: True when the invoice has reached a terminal lifecycle status.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_test
+        description: True for Sandbox invoices; false for Production invoices.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: currency
+        description: Uppercased requested invoice order currency symbol or ISO-4217 code.
+        tests:
+          - not_null
+      - name: asset_class
+        description: >
+          Normalized order asset classification: 'stablecoin' (USDT, USDC, USD1, DAI),
+          'gold_backed' (XAUT), 'fiat' (exact 45 Paymos fiat currencies), or 'unknown'.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stablecoin', 'gold_backed', 'fiat', 'unknown']
+      - name: is_stablecoin
+        description: True only for USDT, USDC, USD1, and DAI (false for XAUT and fiat).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_gold_backed
+        description: True only for XAUT (gold-backed asset).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: amount
+        description: High-precision requested invoice order amount in `currency`.
+        tests:
+          - not_null
+      - name: payment_currency
+        description: Optional settlement crypto currency when populated by enriched InvoiceStatusContract loaders.
+      - name: payment_asset_class
+        description: Asset classification of `payment_currency` ('unknown' when `payment_currency` is NULL).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stablecoin', 'gold_backed', 'fiat', 'unknown']
+      - name: paid_amount
+        description: High-precision paid amount in `payment_currency` (or `currency`) when supplied by enriched loaders.
+      - name: settlement_currency
+        description: Effective settlement currency (`coalesce(payment_currency, currency)`).
+        tests:
+          - not_null
+      - name: settlement_asset_class
+        description: Asset classification of `settlement_currency` (always 'gold_backed' for XAUT).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stablecoin', 'gold_backed', 'fiat', 'unknown']
+      - name: settlement_is_stablecoin
+        description: True when `settlement_asset_class = 'stablecoin'`.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: settlement_is_gold_backed
+        description: True when `settlement_asset_class = 'gold_backed'` (XAUT).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: settlement_amount
+        description: >
+          Effective settled amount in `settlement_currency` for settled invoices. When
+          `payment_currency` differs from order `currency` (e.g. a fiat EUR invoice
+          settled in XAUT), strictly uses `nullif(paid_amount, 0)` and never falls back
+          to the fiat order `amount`.
+      - name: network
+        description: Canonical normalized Paymos network code (NULL before payer confirms a rail).
+      - name: is_deposit_only_network
+        description: True when network is NEAR or SUI (deposit-only rails without withdrawals).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: payment_address
+        description: Optional dedicated deposit address assigned once the payment rail is confirmed.
+      - name: is_settled
+        description: True when invoice status is 'paid' or 'paid_over'.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: created_at
+        description: UTC timestamp when the invoice was created.
+        tests:
+          - not_null
+      - name: updated_at
+        description: Latest available UTC update timestamp used for deduplication.
+      - name: paid_at
+        description: UTC settlement timestamp for settled invoices.
+      - name: completed_at
+        description: UTC terminal completion timestamp.
+      - name: paid_late_at
+        description: UTC timestamp when off-invoice credits settled an expired or underpaid invoice.
+      - name: expires_at
+        description: UTC expiration deadline timestamp.
+
+  - name: stg_paymos__payment_channels
+    description: >
+      Deduplicated, typed, and normalized Paymos Payment Channels. Gated by the
+      `paymos_enable_payment_channels` variable (default true).
+    columns:
+      - name: channel_id
+        description: Unique Paymos Payment Channel identifier.
+        tests:
+          - unique
+          - not_null
+      - name: project_id
+        description: Paymos project identifier owning the Payment Channel.
+        tests:
+          - not_null
+      - name: external_id
+        description: Stable merchant customer identifier bound to the Payment Channel.
+        tests:
+          - not_null
+      - name: status
+        description: Canonical normalized Payment Channel status (active, blocked, provisioning).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['active', 'blocked', 'provisioning']
+      - name: is_accepting_payments
+        description: True when the channel is actively accepting incoming deposits.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_fully_provisioned
+        description: True when all configured deposit networks have addresses provisioned.
+      - name: is_test
+        description: True for Sandbox channels; false for Production channels.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: applied_fee_percent
+        description: Effective Paymos incoming processing fee percentage.
+      - name: customer_fee_percent
+        description: Share of the processing fee (0 to 100) passed to the payer.
+      - name: currency
+        description: Optional top-level currency when flattened on the source channel table.
+      - name: asset_class
+        description: Normalized asset classification for top-level currency ('unknown' when multi-asset channel).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stablecoin', 'gold_backed', 'fiat', 'unknown']
+      - name: is_stablecoin
+        description: True when top-level channel currency is a Paymos stablecoin.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_gold_backed
+        description: True when top-level channel currency is XAUT.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: network
+        description: Optional normalized top-level network when flattened on the source channel table.
+      - name: is_deposit_only_network
+        description: True when top-level channel network is NEAR or SUI.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: created_at
+        description: UTC timestamp when the Payment Channel was created.
+        tests:
+          - not_null
+      - name: updated_at
+        description: Latest UTC update timestamp used for deduplication.
+
+  - name: stg_paymos__payment_channel_deposits
+    description: >
+      Deduplicated, typed, and normalized Paymos Payment Channel deposits. Gated by the
+      `paymos_enable_deposits` variable (default true). Preserves gross, fee, and net
+      amounts with 18-decimal precision alongside canonical `amount` (gross incoming basis).
+    columns:
+      - name: deposit_id
+        description: Unique Paymos Payment Channel deposit identifier.
+        tests:
+          - unique
+          - not_null
+      - name: channel_id
+        description: Foreign key to stg_paymos__payment_channels.channel_id.
+        tests:
+          - not_null
+      - name: project_id
+        description: Paymos project identifier owning the deposit.
+      - name: payment_channel_external_id
+        description: Merchant customer external_id from the parent Payment Channel.
+      - name: tx_hash
+        description: On-chain transaction hash for the deposit.
+      - name: transfer_id
+        description: Transfer identifier within the on-chain transaction.
+      - name: status
+        description: Deposit lifecycle status (confirming, reorged, confirmed).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['confirming', 'reorged', 'confirmed']
+      - name: is_final
+        description: True when the deposit has reached confirmed finality.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_test
+        description: True for Sandbox deposits; false for Production deposits.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: currency
+        description: Uppercased crypto asset symbol deposited (USDT, USDC, USD1, DAI, or XAUT).
+        tests:
+          - not_null
+      - name: asset_class
+        description: Asset classification ('stablecoin' for USDT/USDC/USD1/DAI; 'gold_backed' for XAUT).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stablecoin', 'gold_backed', 'fiat', 'unknown']
+      - name: is_stablecoin
+        description: True only for USDT, USDC, USD1, and DAI (false for XAUT).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_gold_backed
+        description: True only for XAUT.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: network
+        description: Canonical normalized Paymos network code for the deposit.
+        tests:
+          - not_null
+      - name: is_deposit_only_network
+        description: True when network is NEAR or SUI.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: gross_amount
+        description: High-precision gross incoming transfer amount before Paymos fee.
+      - name: fee_amount
+        description: High-precision Paymos incoming processing fee (or derived as gross - net when omitted).
+      - name: net_amount
+        description: High-precision net amount credited to the merchant balance.
+      - name: amount
+        description: Canonical high-precision gross incoming deposit amount (coalesce of gross_amount and net_amount).
+        tests:
+          - not_null
+      - name: applied_fee_percent
+        description: Effective Paymos incoming fee percentage applied to this deposit.
+      - name: customer_fee_percent
+        description: Share of the processing fee (0 to 100) passed to the payer.
+      - name: source_address
+        description: Sender blockchain address when extractable on-chain.
+      - name: destination_address
+        description: Payment Channel deposit address that received the transfer.
+      - name: explorer_url
+        description: Optional block explorer URL for the deposit transaction.
+      - name: created_at
+        description: UTC timestamp when the deposit was detected.
+      - name: updated_at
+        description: Latest UTC update timestamp used for deduplication.
+      - name: confirmed_at
+        description: UTC confirmation timestamp (NULL for unconfirmed or reorged deposits).
+      - name: is_confirmed
+        description: True only when status = 'confirmed' and confirmed_at is not null.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false

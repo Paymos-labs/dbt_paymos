@@ -1,0 +1,26 @@
+name: 'dbt_paymos'
+version: '1.0.0'
+config-version: 2
+
+require-dbt-version: [">=1.7.0", "<2.0.0"]
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+vars:
+  paymos_database: null
+  paymos_schema: 'paymos'
+  paymos_invoices_identifier: 'invoices'
+  paymos_payment_channels_identifier: 'payment_channels'
+  paymos_payment_channel_deposits_identifier: 'payment_channel_deposits'
+  paymos_enable_payment_channels: true
+  paymos_enable_deposits: true
+  paymos_include_test_data: true
+
+models:
+  dbt_paymos:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

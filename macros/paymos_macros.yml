@@ -1,0 +1,135 @@
+version: 2
+
+macros:
+  - name: paymos_classify_asset
+    description: >
+      Classifies a Paymos currency code into 'stablecoin' (USDT, USDC, USD1, DAI),
+      'gold_backed' (XAUT — never classified as a stablecoin), 'fiat' (the exact 45
+      Paymos supported ISO-4217 fiat invoicing currencies), or 'unknown' for NULL,
+      blank, or unsupported symbols.
+    arguments:
+      - name: currency_expr
+        type: string
+        description: SQL expression evaluating to a currency symbol or code.
+
+  - name: paymos_normalize_network
+    description: >
+      Trims, uppercases, and normalizes Paymos network names and common aliases
+      (TRON -> TRC20, ETH/ETHEREUM -> ERC20, BSC/BNB/BINANCE -> BEP20,
+      MATIC -> POLYGON, ARB -> ARBITRUM, OP -> OPTIMISM, AVALANCHE/C-CHAIN -> AVAX,
+      SOLANA -> SOL). Returns NULL for NULL or blank input.
+    arguments:
+      - name: network_expr
+        type: string
+        description: SQL expression evaluating to a blockchain network identifier.
+
+  - name: paymos_is_deposit_only_network
+    description: >
+      Returns TRUE when a Paymos network is deposit-only (NEAR or SUI) and FALSE
+      for all 11 withdrawal-enabled networks or NULL/blank inputs.
+    arguments:
+      - name: network_expr
+        type: string
+        description: SQL expression evaluating to a blockchain network identifier.
+
+  - name: paymos_type_amount
+    description: >
+      Adapter-dispatched high-precision monetary decimal type preserving up to 18
+      fractional decimals across DuckDB, Snowflake, and Databricks (decimal(38, 18)),
+      PostgreSQL and Redshift (numeric(38, 18)), and BigQuery (bignumeric).
+
+  - name: paymos_type_timestamp
+    description: >
+      Adapter-dispatched UTC timestamp type returning timestamp_ntz on Snowflake
+      (preventing session TIMESTAMP_TYPE_MAPPING drift) and dbt.type_timestamp()
+      on all other supported warehouses.
+
+  - name: paymos_from_unix_seconds
+    description: >
+      Adapter-dispatched conversion from Unix epoch seconds to UTC timestamp across
+      DuckDB, PostgreSQL, BigQuery, Snowflake, Redshift, Spark, and Databricks.
+    arguments:
+      - name: expr
+        type: string
+        description: SQL expression evaluating to Unix epoch seconds.
+
+  - name: paymos_to_utc_timestamp
+    description: >
+      Adapter-dispatched normalization of native timestamp, timestamptz, or date
+      expressions to UTC timestamp without timezone drift.
+    arguments:
+      - name: expr
+        type: string
+        description: SQL expression evaluating to a native date or timestamp value.
+      - name: is_tz_aware
+        type: boolean
+        description: Whether the source column is timezone-aware (e.g. TIMESTAMPTZ, TIMESTAMP_TZ, TIMESTAMP_LTZ).
+
+  - name: paymos_parse_iso_timestamp_string
+    description: >
+      Adapter-dispatched parser converting ISO-8601 timestamp strings (with or without
+      Z / +/-HH:MM timezone offsets) to UTC timestamp.
+    arguments:
+      - name: str_expr
+        type: string
+        description: SQL expression evaluating to a trimmed non-empty ISO-8601 string.
+
+  - name: paymos_relation_columns_map
+    description: >
+      Inspects a source relation via adapter.get_columns_in_relation when execute is
+      true and returns a lowercase-keyed dictionary mapping column names to dbt Column
+      metadata objects for schema-adaptive staging selection.
+    arguments:
+      - name: relation
+        type: relation
+        description: dbt Relation returned by source() or ref().
+
+  - name: paymos_select_string
+    description: >
+      Selects and coalesces the first matching string columns from a relation column
+      map, trimming whitespace and converting blanks to NULL.
+    arguments:
+      - name: col_map
+        type: dict
+        description: Column metadata dictionary returned by paymos_relation_columns_map.
+      - name: candidates
+        type: list
+        description: Ordered list of candidate source column names.
+
+  - name: paymos_select_amount
+    description: >
+      Selects and coalesces monetary amount columns using exact cast for numeric source
+      columns (avoiding Snowflake TRY_CAST compile errors on numeric inputs) and
+      safe_cast for string source columns into paymos_type_amount().
+    arguments:
+      - name: col_map
+        type: dict
+        description: Column metadata dictionary returned by paymos_relation_columns_map.
+      - name: candidates
+        type: list
+        description: Ordered list of candidate source column names.
+
+  - name: paymos_select_timestamp
+    description: >
+      Selects and coalesces timestamp columns across integer Unix seconds, string-encoded
+      Unix seconds, timezone-aware timestamps, and ISO-8601 strings with or without offsets,
+      normalizing all values to UTC timestamp.
+    arguments:
+      - name: col_map
+        type: dict
+        description: Column metadata dictionary returned by paymos_relation_columns_map.
+      - name: candidates
+        type: list
+        description: Ordered list of candidate source column names.
+
+  - name: paymos_select_boolean
+    description: >
+      Selects and coalesces boolean columns using dbt.type_boolean() (BigQuery BOOL
+      compatible), handling native booleans as well as string/integer truthy encodings.
+    arguments:
+      - name: col_map
+        type: dict
+        description: Column metadata dictionary returned by paymos_relation_columns_map.
+      - name: candidates
+        type: list
+        description: Ordered list of candidate source column names.

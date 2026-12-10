@@ -1,0 +1,162 @@
+version: 2
+
+sources:
+  - name: paymos
+    description: >
+      Raw Paymos Merchant API tables loaded into your data warehouse via dlt-paymos,
+      tap-paymos, dagster-paymos, airflow-provider-paymos, or custom ingestion pipelines
+      calling https://api.paymos.io.
+    database: "{% if var('paymos_database', none) %}{{ var('paymos_database') }}{% elif target.database %}{{ target.database }}{% endif %}"
+    schema: "{{ var('paymos_schema', 'paymos') }}"
+    tables:
+      - name: invoices
+        identifier: "{{ var('paymos_invoices_identifier', 'invoices') }}"
+        description: >
+          Raw Paymos invoice records from GET /v1/invoices or GET /v1/invoices/{id}
+          (including flattened InvoiceStatusContract order__* and payment__* columns).
+          Supports canonical wire column `invoice_id` and normalized `id`, plus
+          integer Unix-epoch, string Unix-epoch, TIMESTAMPTZ, or ISO-8601 timestamps.
+        columns:
+          - name: invoice_id
+            description: Canonical Paymos prefixed invoice identifier (e.g. inv_...).
+          - name: id
+            description: Normalized primary key alias populated by loaders such as dlt-paymos.
+          - name: project_id
+            description: Paymos project identifier (e.g. prj_...).
+          - name: external_order_id
+            description: Merchant-supplied idempotent order identifier (also reads order__external_id).
+          - name: client_id
+            description: Optional merchant-supplied customer reference (also reads order__client_id).
+          - name: status
+            description: >
+              Invoice lifecycle status (awaiting_client, awaiting_payment, confirming,
+              underpaid_waiting, paid, paid_over, underpaid, expired, cancelled).
+          - name: is_final
+            description: Whether the invoice has reached a terminal lifecycle status.
+          - name: is_test
+            description: True for Sandbox (pk_test_*) invoices; false for Production (pk_live_*).
+          - name: currency
+            description: >
+              Requested invoice order currency (also reads order__currency): one of 4
+              stablecoins (USDT, USDC, USD1, DAI), 1 gold-backed asset (XAUT), or 45
+              supported ISO-4217 fiat invoicing currencies.
+          - name: amount
+            description: Requested invoice order amount (also reads order__amount).
+          - name: payment_currency
+            description: Optional settlement crypto symbol when a fiat invoice is settled in crypto (also reads payment__currency).
+          - name: paid_amount
+            description: Optional total paid amount in payment_currency (also reads payment__paid).
+          - name: network
+            description: >
+              Blockchain network code (also reads payment__network or order__network):
+              one of 13 mainnet deposit networks (TRC20, ERC20, BEP20, POLYGON, ARBITRUM,
+              OPTIMISM, BASE, TON, AVAX, SOL, NEAR, SUI, PLASMA, or common aliases).
+              Nullable until a payer selects a payment rail.
+          - name: payment_address
+            description: Optional dedicated deposit address (also reads payment__address).
+          - name: created_at
+            description: Invoice creation timestamp (Unix epoch seconds or UTC/offset timestamp).
+          - name: updated_at
+            description: Optional last update timestamp (Unix epoch seconds or UTC/offset timestamp).
+          - name: paid_at
+            description: Optional settlement timestamp populated by custom loaders.
+          - name: completed_at
+            description: Terminal completion timestamp from the Paymos Merchant API.
+          - name: paid_late_at
+            description: Timestamp recorded when off-invoice credits settle an expired or underpaid invoice late.
+          - name: expires_at
+            description: Invoice expiration deadline timestamp.
+
+      - name: payment_channels
+        identifier: "{{ var('paymos_payment_channels_identifier', 'payment_channels') }}"
+        config:
+          enabled: "{{ ((var('paymos_enable_payment_channels', true) | string | lower | trim) in ['true', '1', 'yes']) | as_bool }}"
+        description: >
+          Raw Paymos Payment Channel records from GET /v1/payment-channels. Each Payment
+          Channel provides reusable deposit addresses per customer external_id with no expiry.
+        columns:
+          - name: id
+            description: Canonical Paymos Payment Channel identifier (e.g. pch_...).
+          - name: project_id
+            description: Paymos project identifier (e.g. prj_...).
+          - name: external_id
+            description: Merchant-supplied stable customer identifier for the channel.
+          - name: status
+            description: Canonical Payment Channel status (active, blocked, provisioning).
+          - name: is_accepting_payments
+            description: Whether the Payment Channel is currently accepting incoming deposits.
+          - name: is_fully_provisioned
+            description: Whether all configured deposit networks have provisioned addresses.
+          - name: is_test
+            description: True for Sandbox channels; false for Production channels.
+          - name: applied_fee_percent
+            description: Effective Paymos incoming processing fee percentage applied to deposits.
+          - name: customer_fee_percent
+            description: Share of the Paymos processing fee (0 to 100) passed through to the payer.
+          - name: currency
+            description: Optional top-level currency column present on flattened channel tables.
+          - name: network
+            description: Optional top-level network column present on flattened channel tables.
+          - name: created_at
+            description: Channel creation timestamp (Unix epoch seconds or UTC/offset timestamp).
+          - name: updated_at
+            description: Last channel update timestamp (Unix epoch seconds or UTC/offset timestamp).
+
+      - name: payment_channel_deposits
+        identifier: "{{ var('paymos_payment_channel_deposits_identifier', 'payment_channel_deposits') }}"
+        config:
+          enabled: "{{ ((var('paymos_enable_deposits', true) | string | lower | trim) in ['true', '1', 'yes']) | as_bool }}"
+        description: >
+          Raw Paymos Payment Channel deposit records from GET /v1/payment-channel-deposits
+          (or webhook ingestion). Supports both canonical Paymos wire columns
+          (payment_channel_id, gross, fee, net) and normalized loader columns
+          (channel_id, gross_amount, amount).
+        columns:
+          - name: id
+            description: Canonical Paymos deposit identifier (e.g. pcd_...).
+          - name: payment_channel_id
+            description: Canonical Paymos foreign key to payment_channels.id.
+          - name: channel_id
+            description: Optional simplified alias for payment_channel_id.
+          - name: project_id
+            description: Paymos project identifier (e.g. prj_...).
+          - name: payment_channel_external_id
+            description: Merchant customer external_id copied from the parent Payment Channel.
+          - name: status
+            description: Deposit lifecycle status (confirming, reorged, confirmed).
+          - name: is_final
+            description: True when the deposit has reached confirmed finality.
+          - name: is_test
+            description: True for Sandbox deposits; false for Production deposits.
+          - name: currency
+            description: Deposited crypto asset symbol (USDT, USDC, USD1, DAI, or XAUT).
+          - name: network
+            description: Blockchain network code on which the deposit arrived.
+          - name: gross
+            description: Gross on-chain incoming transfer amount before Paymos processing fee (also reads gross_amount or amount).
+          - name: fee
+            description: Paymos incoming processing fee deducted from the deposit (also reads fee_amount or derives gross - net).
+          - name: net
+            description: Net amount credited to the merchant balance (gross minus fee).
+          - name: amount
+            description: Optional simplified gross deposit amount column alias.
+          - name: applied_fee_percent
+            description: Effective Paymos incoming fee percentage applied to this deposit.
+          - name: customer_fee_percent
+            description: Share of the Paymos fee (0 to 100) passed through to the payer.
+          - name: tx_hash
+            description: On-chain transaction hash for the incoming transfer.
+          - name: transfer_id
+            description: Internal transfer identifier within the transaction.
+          - name: source_address
+            description: Sender blockchain address when extractable on-chain.
+          - name: destination_address
+            description: Payment Channel deposit address that received the transfer.
+          - name: explorer_url
+            description: Optional block explorer URL for the deposit transaction.
+          - name: created_at
+            description: Deposit detection timestamp (Unix epoch seconds or UTC/offset timestamp).
+          - name: updated_at
+            description: Last deposit update timestamp (Unix epoch seconds or UTC/offset timestamp).
+          - name: confirmed_at
+            description: Confirmation and merchant ledger credit timestamp (NULL until confirmed).
