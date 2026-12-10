@@ -1,0 +1,3 @@
+id,payment_channel_id,project_id,payment_channel_external_id,status,is_final,is_test,currency,network,gross,fee,net,applied_fee_percent,customer_fee_percent,tx_hash,transfer_id,source_address,destination_address,created_at,updated_at,confirmed_at
+pcd_dlt_1,pch_dlt_1,prj_dlt,cust_dlt_1,confirmed,true,false,USDT,TRC20,250.00,2.50,247.50,1.0,0,0xdlt001,tr_1,TSender1,TDest1,1796122800,1796122920,1796122920
+pcd_dlt_2,pch_dlt_1,prj_dlt,cust_dlt_1,confirmed,true,false,XAUT,ERC20,0.750000,0.007500,0.742500,1.0,0,0xdlt002,tr_2,0xSender2,0xDest2,1796198400,1796198700,1796198700

@@ -1,0 +1,5 @@
+invoice_id,project_id,external_order_id,client_id,status,is_final,is_test,amount,currency,network,created_at,expires_at,completed_at,paid_late_at
+inv_dlt_1,prj_dlt,ord_dlt_1,cli_1,paid,true,false,100.00,USDT,TRC20,1796119200,1796122800,1796119500,
+inv_dlt_2,prj_dlt,ord_dlt_2,cli_2,paid_over,true,false,1.250000,XAUT,ERC20,1796119200,1796122800,1796119500,
+inv_dlt_3,prj_dlt,ord_dlt_3,,expired,true,false,49.99,USD,,1796198400,1796202000,,
+inv_dlt_3,prj_dlt,ord_dlt_3,,expired,true,false,49.99,USD,,1796198400,1796202000,,1796202600

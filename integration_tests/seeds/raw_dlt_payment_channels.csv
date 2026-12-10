@@ -1,0 +1,3 @@
+id,project_id,external_id,status,is_accepting_payments,is_fully_provisioned,is_test,applied_fee_percent,customer_fee_percent,created_at,updated_at
+pch_dlt_1,prj_dlt,cust_dlt_1,active,true,true,false,1.0,0,1796119200,1796119500
+pch_dlt_2,prj_dlt,cust_dlt_2,active,true,true,false,1.0,0,1796119200,1796119500

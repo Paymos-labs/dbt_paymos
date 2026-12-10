@@ -1,0 +1,7 @@
+id,project_id,external_id,status,is_test,currency,network,created_at,updated_at
+pch_001,prj_main,cust_001,active,false,USDT,TRON,2026-11-30T10:00:00Z,2026-11-30T10:05:00Z
+pch_002,prj_main,cust_002,active,false,USDC,BASE,2026-11-30T11:00:00Z,2026-11-30T11:00:00Z
+pch_003,prj_main,cust_003,active,false,USDC,NEAR,2026-12-01T08:00:00Z,2026-12-01T08:00:00Z
+pch_004,prj_main,cust_004,active,false,XAUT,ETH,2026-12-01T09:00:00Z,2026-12-01T09:00:00Z
+pch_004,prj_main,cust_004,blocked,false,XAUT,ETH,2026-12-01T09:00:00Z,2026-12-02T09:00:00Z
+pch_test_1,prj_main,cust_test_1,active,true,USDT,TRC20,2026-12-01T07:00:00Z,2026-12-01T07:00:00Z

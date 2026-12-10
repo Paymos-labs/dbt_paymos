@@ -1,0 +1,121 @@
+name: 'dbt_paymos_integration_tests'
+version: '1.0.0'
+config-version: 2
+
+profile: 'dbt_paymos_integration_tests'
+
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+vars:
+  paymos_database: null
+  paymos_schema: 'main'
+  paymos_invoices_identifier: 'raw_paymos_invoices'
+  paymos_payment_channels_identifier: 'raw_paymos_payment_channels'
+  paymos_payment_channel_deposits_identifier: 'raw_paymos_payment_channel_deposits'
+  paymos_enable_payment_channels: true
+  paymos_enable_deposits: true
+  paymos_include_test_data: true
+
+seeds:
+  dbt_paymos_integration_tests:
+    raw_paymos_invoices:
+      +column_types:
+        id: varchar
+        project_id: varchar
+        external_order_id: varchar
+        status: varchar
+        is_test: boolean
+        currency: varchar
+        amount: varchar
+        payment_currency: varchar
+        paid_amount: varchar
+        network: varchar
+        payment_address: varchar
+        created_at: varchar
+        updated_at: varchar
+        paid_at: varchar
+        expires_at: varchar
+    raw_paymos_payment_channels:
+      +column_types:
+        id: varchar
+        project_id: varchar
+        external_id: varchar
+        status: varchar
+        is_test: boolean
+        currency: varchar
+        network: varchar
+        created_at: varchar
+        updated_at: varchar
+    raw_paymos_payment_channel_deposits:
+      +column_types:
+        id: varchar
+        channel_id: varchar
+        project_id: varchar
+        tx_hash: varchar
+        status: varchar
+        is_test: boolean
+        currency: varchar
+        network: varchar
+        gross: varchar
+        fee: varchar
+        net: varchar
+        created_at: varchar
+        updated_at: varchar
+        confirmed_at: varchar
+    raw_dlt_invoices:
+      +column_types:
+        invoice_id: varchar
+        project_id: varchar
+        external_order_id: varchar
+        client_id: varchar
+        status: varchar
+        is_final: boolean
+        is_test: boolean
+        amount: varchar
+        currency: varchar
+        network: varchar
+        created_at: bigint
+        expires_at: bigint
+        completed_at: bigint
+        paid_late_at: bigint
+    raw_dlt_payment_channels:
+      +column_types:
+        id: varchar
+        project_id: varchar
+        external_id: varchar
+        status: varchar
+        is_accepting_payments: boolean
+        is_fully_provisioned: boolean
+        is_test: boolean
+        applied_fee_percent: double
+        customer_fee_percent: integer
+        created_at: bigint
+        updated_at: bigint
+    raw_dlt_payment_channel_deposits:
+      +column_types:
+        id: varchar
+        payment_channel_id: varchar
+        project_id: varchar
+        payment_channel_external_id: varchar
+        status: varchar
+        is_final: boolean
+        is_test: boolean
+        currency: varchar
+        network: varchar
+        gross: varchar
+        fee: varchar
+        net: varchar
+        applied_fee_percent: double
+        customer_fee_percent: integer
+        tx_hash: varchar
+        transfer_id: varchar
+        source_address: varchar
+        destination_address: varchar
+        created_at: bigint
+        updated_at: bigint
+        confirmed_at: bigint

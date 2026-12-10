@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  integration-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.10"
+            dbt-install: '"dbt-core>=1.7,<1.8" "dbt-duckdb>=1.7,<1.8" "duckdb<1.2"'
+          - python-version: "3.11"
+            dbt-install: '"dbt-core>=1.8,<1.9" "dbt-duckdb>=1.8,<1.9" "duckdb<2"'
+          - python-version: "3.12"
+            dbt-install: '"dbt-core>=1.9,<2.0" "dbt-duckdb>=1.9,<2.0"'
+
+    defaults:
+      run:
+        working-directory: integration_tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dbt-core and dbt-duckdb
+        run: |
+          python -m pip install --upgrade pip
+          pip install ${{ matrix.dbt-install }}
+          dbt --version
+
+      - name: Install local dbt_paymos package, parse, seed, and compile
+        run: |
+          dbt deps --profiles-dir .
+          dbt parse --no-partial-parse --profiles-dir .
+          dbt seed --full-refresh --profiles-dir .
+          dbt compile --profiles-dir .
+
+      - name: Run full model build and tests (default configuration)
+        run: |
+          dbt run --profiles-dir .
+          dbt test --profiles-dir .
+
+      - name: Test feature flag paymos_enable_payment_channels=false
+        run: |
+          dbt run --profiles-dir . --vars '{"paymos_enable_payment_channels": false}'
+          dbt test --profiles-dir . --vars '{"paymos_enable_payment_channels": false}'
+
+      - name: Test feature flag paymos_enable_deposits=false
+        run: |
+          dbt run --profiles-dir . --vars '{"paymos_enable_deposits": false}'
+          dbt test --profiles-dir . --vars '{"paymos_enable_deposits": false}'
+
+      - name: Test feature flags both disabled (invoices only)
+        run: |
+          dbt run --profiles-dir . --vars '{"paymos_enable_payment_channels": false, "paymos_enable_deposits": false}'
+          dbt test --profiles-dir . --vars '{"paymos_enable_payment_channels": false, "paymos_enable_deposits": false}'
+
+      - name: Test string-encoded boolean vars and Sandbox exclusion
+        run: |
+          dbt run --profiles-dir . --vars '{"paymos_enable_payment_channels": "false", "paymos_include_test_data": "false"}'
+          dbt test --profiles-dir . --vars '{"paymos_enable_payment_channels": "false", "paymos_include_test_data": "false"}'
+
+      - name: Test raw Paymos API / dlt-paymos / tap-paymos Unix-epoch wire schema
+        run: |
+          dbt run --profiles-dir . --vars '{"paymos_invoices_identifier": "raw_dlt_invoices", "paymos_payment_channels_identifier": "raw_dlt_payment_channels", "paymos_payment_channel_deposits_identifier": "raw_dlt_payment_channel_deposits"}'
+          dbt test --profiles-dir . --vars '{"paymos_invoices_identifier": "raw_dlt_invoices", "paymos_payment_channels_identifier": "raw_dlt_payment_channels", "paymos_payment_channel_deposits_identifier": "raw_dlt_payment_channel_deposits"}'
+
+      - name: Generate dbt documentation catalog
+        run: |
+          dbt docs generate --profiles-dir .
