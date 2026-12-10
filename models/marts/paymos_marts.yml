@@ -1,0 +1,286 @@
+version: 2
+
+models:
+  - name: paymos__invoice_metrics_daily
+    description: >
+      Daily invoice conversion and order-currency volume metrics aggregated by
+      metric_date, project_id, is_test, currency, asset_class, and normalized network.
+      Keeps Sandbox (is_test = true) strictly isolated from Production (is_test = false),
+      sums requested and settled amounts strictly in invoice order currency (never mixing
+      crypto payment amounts into fiat order currency), and preserves 18-decimal precision.
+    columns:
+      - name: daily_metric_key
+        description: Deterministic surrogate primary key for the daily invoice metrics grain.
+        tests:
+          - unique
+          - not_null
+      - name: metric_date
+        description: UTC date truncated from invoice created_at.
+        tests:
+          - not_null
+      - name: project_id
+        description: Paymos project identifier.
+        tests:
+          - not_null
+      - name: is_test
+        description: True for Sandbox invoices; false for Production invoices (never mixed in one slice).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: currency
+        description: Uppercased invoice order currency symbol or ISO-4217 code.
+        tests:
+          - not_null
+      - name: asset_class
+        description: >
+          Normalized order asset class: 'stablecoin' (USDT, USDC, USD1, DAI), 'gold_backed'
+          (XAUT), 'fiat' (exact 45 Paymos fiat currencies), or 'unknown'.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stablecoin', 'gold_backed', 'fiat', 'unknown']
+      - name: is_stablecoin
+        description: True for USDT, USDC, USD1, and DAI (never true for XAUT).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_gold_backed
+        description: True for XAUT (gold-backed asset).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: network
+        description: Normalized Paymos network code (NULL when no rail was selected).
+      - name: is_deposit_only_network
+        description: True for deposit-only networks (NEAR and SUI).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: total_invoice_count
+        description: Total invoices created on metric_date in this dimension slice.
+        tests:
+          - not_null
+      - name: settled_invoice_count
+        description: Count of invoices settled (status in 'paid' or 'paid_over').
+        tests:
+          - not_null
+      - name: paid_invoice_count
+        description: Count of invoices in status 'paid'.
+        tests:
+          - not_null
+      - name: overpaid_invoice_count
+        description: Count of invoices in status 'paid_over'.
+        tests:
+          - not_null
+      - name: underpaid_invoice_count
+        description: Count of invoices in status 'underpaid' or 'underpaid_waiting'.
+        tests:
+          - not_null
+      - name: expired_invoice_count
+        description: Count of invoices in status 'expired'.
+        tests:
+          - not_null
+      - name: cancelled_invoice_count
+        description: Count of invoices in status 'cancelled'.
+        tests:
+          - not_null
+      - name: open_invoice_count
+        description: Count of open invoices (awaiting_client, awaiting_payment, confirming).
+        tests:
+          - not_null
+      - name: gross_requested_amount
+        description: Total requested invoice amount in order `currency` across all invoices in this slice.
+        tests:
+          - not_null
+      - name: settled_amount
+        description: >
+          Total settled order-currency volume (uses `paid_amount` when non-zero and in
+          the same currency; strictly uses order `amount` when a fiat invoice was settled
+          in crypto so currencies are never mixed).
+        tests:
+          - not_null
+      - name: settlement_rate
+        description: Ratio of settled_invoice_count to total_invoice_count (0.0 to 1.0).
+        tests:
+          - not_null
+
+  - name: paymos__channel_deposits_summary
+    description: >
+      Summary of confirmed Payment Channel deposits per channel, environment (is_test),
+      and asset/network rail. Uses a LEFT JOIN from stg_paymos__payment_channels so
+      channels with zero confirmed deposits appear with 0 confirmed_deposit_count and
+      0 total_confirmed_amount. Exposes gross, fee, and net confirmed totals.
+      Gated by `paymos_enable_payment_channels and paymos_enable_deposits`.
+    columns:
+      - name: channel_deposit_summary_key
+        description: Deterministic surrogate primary key (channel_id | live/test | currency | network).
+        tests:
+          - unique
+          - not_null
+      - name: channel_id
+        description: Paymos Payment Channel identifier.
+        tests:
+          - not_null
+      - name: project_id
+        description: Paymos project identifier owning the channel.
+        tests:
+          - not_null
+      - name: external_id
+        description: Merchant customer external_id bound to the channel.
+        tests:
+          - not_null
+      - name: channel_status
+        description: Current normalized Payment Channel status (active, blocked, provisioning).
+        tests:
+          - not_null
+      - name: is_accepting_payments
+        description: Whether the channel is currently accepting deposits.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_test
+        description: True for Sandbox channels; false for Production channels.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: channel_created_at
+        description: UTC timestamp when the Payment Channel was created.
+      - name: currency
+        description: Asset symbol of confirmed deposits (or channel default currency when 0 deposits).
+      - name: asset_class
+        description: Asset classification ('stablecoin', 'gold_backed', 'fiat', or 'unknown').
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stablecoin', 'gold_backed', 'fiat', 'unknown']
+      - name: is_stablecoin
+        description: True for USDT, USDC, USD1, and DAI.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_gold_backed
+        description: True for XAUT.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: network
+        description: Normalized Paymos network code for this rail.
+      - name: is_deposit_only_network
+        description: True for deposit-only networks (NEAR and SUI).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: confirmed_deposit_count
+        description: Count of confirmed deposits for this channel and rail (0 when none).
+        tests:
+          - not_null
+      - name: total_confirmed_amount
+        description: Sum of confirmed gross incoming deposit amounts (0 when none).
+        tests:
+          - not_null
+      - name: total_confirmed_fee_amount
+        description: Sum of Paymos processing fees across confirmed deposits (0 when none).
+        tests:
+          - not_null
+      - name: total_confirmed_net_amount
+        description: Sum of net credited amounts across confirmed deposits (0 when none).
+        tests:
+          - not_null
+      - name: first_deposit_at
+        description: Earliest confirmed_at timestamp (NULL when confirmed_deposit_count = 0).
+      - name: last_deposit_at
+        description: Latest confirmed_at timestamp (NULL when confirmed_deposit_count = 0).
+
+  - name: paymos__treasury_flow_daily
+    description: >
+      Unified daily confirmed gross incoming treasury flow combining settled invoices
+      ('invoice', booked in `settlement_currency` using `settlement_amount`) and, when
+      `paymos_enable_deposits` is true, confirmed Payment Channel deposits
+      ('payment_channel_deposit', booked on gross incoming basis). Strictly isolates
+      Sandbox (is_test = true) from Production (is_test = false).
+    columns:
+      - name: treasury_flow_key
+        description: Deterministic surrogate primary key for the daily treasury flow grain.
+        tests:
+          - unique
+          - not_null
+      - name: flow_date
+        description: UTC settlement or confirmation date.
+        tests:
+          - not_null
+      - name: project_id
+        description: Paymos project identifier.
+      - name: is_test
+        description: True for Sandbox treasury flows; false for Production treasury flows.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: flow_source
+        description: Origin of the incoming treasury flow ('invoice' or 'payment_channel_deposit').
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['invoice', 'payment_channel_deposit']
+      - name: currency
+        description: Effective settlement currency symbol (crypto settlement asset when fiat invoice settled in crypto).
+        tests:
+          - not_null
+      - name: asset_class
+        description: >
+          Normalized asset classification ('stablecoin' for USDT/USDC/USD1/DAI,
+          'gold_backed' for XAUT, 'fiat' for fiat-only list snapshots, 'unknown').
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stablecoin', 'gold_backed', 'fiat', 'unknown']
+      - name: is_stablecoin
+        description: True for USDT, USDC, USD1, and DAI (never true for XAUT).
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: is_gold_backed
+        description: True for XAUT.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: network
+        description: Canonical normalized Paymos network code.
+      - name: is_deposit_only_network
+        description: True when network is NEAR or SUI.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+              quote: false
+      - name: payment_count
+        description: Number of settled invoices or confirmed deposits in this daily slice.
+        tests:
+          - not_null
+      - name: total_amount
+        description: Total gross incoming settled or confirmed amount in `currency` for this daily slice.
+        tests:
+          - not_null
