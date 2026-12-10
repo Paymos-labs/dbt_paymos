@@ -5,4 +5,4 @@ dbt_paymos_integration_tests:
       type: duckdb
       path: "{{ env_var('DBT_DUCKDB_PATH', 'dbt_paymos_test.duckdb') }}"
       schema: main
-      threads: 4
+      threads: 1
